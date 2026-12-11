@@ -1,4 +1,4 @@
-# Scan Align
+# Daturnalia
 
 Align a CrealityScan STL to world coordinates before importing it into CAD. The app handles ASCII and binary STL files in the browser and exports an aligned binary STL in the original coordinate units.
 
@@ -15,7 +15,7 @@ Open `index.html` in a desktop browser with WebGL 2. The demo scan loads automat
 7. Keep **lock this alignment** checked to preserve the resulting direction and any coordinates set by the operation. A later alignment uses the remaining freedom and reports the angle it could achieve. Unlocking preserves the current pose.
 8. Export the aligned STL. The original file is unchanged.
 
-Scan Align saves your work in this browser after each edit, with one session per STL filename. Reopen the original STL and choose **restore session** to recover the alignment, references, locks, undo history, and subsets. **Overwrite session** replaces the saved work with a fresh session. If the STL contents have changed, start fresh so the old selections cannot be applied to another mesh. To keep using your saved sessions, open the app the same way in the same browser.
+Daturnalia saves your work in this browser after each edit, with one session per STL filename. Reopen the original STL and choose **restore session** to recover the alignment, references, locks, undo history, and subsets. **Overwrite session** replaces the saved work with a fresh session. If the STL contents have changed, start fresh so the old selections cannot be applied to another mesh. To keep using your saved sessions, open the app the same way in the same browser.
 
 Use **simplify mesh** to set a target triangle count with [quadric edge collapse](https://www.cs.cmu.edu/~garland/quadrics/), the method used by [PrusaSlicer](https://forum.prusa3d.com/forum/prusaslicer/prusaslicer-2-4-0-alpha1/). The result can stop short of the target to protect boundaries and avoid creating or worsening sliver triangles. Fitted references, locks, and alignment are retained. Drawn subsets are cleared because they refer to the previous mesh's triangles and vertices. **Export STL** uses the mesh currently shown. When the mesh is simplified, **restore full mesh** appears in the toolbar and returns to the original geometry. Saved sessions remember the simplification target.
 
@@ -59,4 +59,4 @@ npm run build
 npm test
 ```
 
-Rebuild `dist/scan-align.js` after editing JavaScript in `src/`. The bundle includes the Web Worker for geometry work and is ready to run without installing packages. The Argento 0.1.0 distribution is vendored in `vendor/argento/` from the local `argento-style` project (MIT per its package metadata).
+Rebuild `dist/daturnalia.js` after editing JavaScript in `src/`. The bundle includes the Web Worker for geometry work and is ready to run without installing packages. The Argento 0.1.0 distribution is vendored in `vendor/argento/` from the local `argento-style` project (MIT per its package metadata).

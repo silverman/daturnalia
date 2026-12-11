@@ -751,7 +751,7 @@ void main() {
   var database;
   function openDatabase() {
     database ??= new Promise((resolve, reject) => {
-      const request2 = indexedDB.open("scan-align", 1);
+      const request2 = indexedDB.open("daturnalia", 1);
       request2.onupgradeneeded = () => request2.result.createObjectStore(storeName);
       request2.onsuccess = () => {
         const db = request2.result;
@@ -1114,7 +1114,7 @@ void main() {
     const count = mesh2.faces.length / 3;
     const buffer = new ArrayBuffer(84 + count * 50);
     const view = new DataView(buffer);
-    new Uint8Array(buffer, 0, 80).set(new TextEncoder().encode("Scan Align | aligned STL"));
+    new Uint8Array(buffer, 0, 80).set(new TextEncoder().encode("Daturnalia | aligned STL"));
     view.setUint32(80, count, true);
     for (let f = 0; f < count; f++) {
       const points = [0, 1, 2].map((i) => worldPoint(pose, vertex(mesh2, mesh2.faces[f * 3 + i])));

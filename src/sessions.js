@@ -3,7 +3,7 @@ let database;
 
 function openDatabase() {
   database ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open("scan-align", 1);
+    const request = indexedDB.open("daturnalia", 1);
     request.onupgradeneeded = () => request.result.createObjectStore(storeName);
     request.onsuccess = () => {
       const db = request.result;
