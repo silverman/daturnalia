@@ -423,6 +423,7 @@ select, input:not([type="checkbox"]):not([type="radio"]) {
 .lock-panel h3 { font-size: 0.91rem }
 .locks li { justify-content: space-between; font-size: 0.82rem }
 .locks small { display: block; font-size: 0.76rem }
+.locks small[data-kind="approximate"] { color: var(--argento-warning) }
 .lock-actions { display: flex; flex: none; gap: 0.25rem }
 .app-footer { min-height: 2.4rem; color: var(--argento-text-muted); font-size: 0.76rem }
 #session-prompt article, #simplify-prompt article { width: min(100%, 29rem) }

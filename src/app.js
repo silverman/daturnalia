@@ -1,5 +1,5 @@
 import { Viewport } from "./viewport.js";
-import { align, centerOnAxes, flipAlignment, meanLine, meanPlane, planeIntersection, referenceParameters } from "./alignment.js";
+import { align, axisResidual, centerOnAxes, flipAlignment, meanLine, meanPlane, planeIntersection, referenceParameters } from "./alignment.js";
 import { identity } from "./math.js";
 import { readSession, stlFingerprint, writeSession } from "./sessions.js";
 import workerSource from "./worker.js?source";
@@ -518,11 +518,15 @@ function renderLists() {
     const axis = axisName[lock.axis];
     const component = lock.direction[lock.axis];
     const sign = Math.abs(component) < 1e-10 ? "" : component < 0 ? "−" : "+";
-    description.textContent = lock.label + " → " + sign + axis;
+    const residual = axisResidual(lock.direction, lock.axis);
+    const exact = residual <= 0.001;
+    description.textContent = lock.label + (exact ? " → " : " toward ") + sign + axis;
     const coordinates = document.createElement("small");
-    coordinates.textContent = lock.coordinates.length
+    const constraint = lock.coordinates.length
       ? "orientation and " + lock.coordinates.map(({ index }) => axisName[index]).join(", ") + " position"
       : "orientation";
+    coordinates.textContent = degrees.format(residual) + "° off · " + constraint;
+    coordinates.dataset.kind = exact ? "" : "approximate";
     description.append(coordinates);
     const flip = button("flip", () => reverseAlignment(lock));
     flip.className = "outline small";

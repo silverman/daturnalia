@@ -25,6 +25,8 @@ Use **simplify mesh** to set a target triangle count with [quadric edge collapse
 
 Use **flip** beside a locked alignment to reverse its signed direction while retaining locked positions and all other locked directions. Two other independent locked directions prevent the rotation. Unlock one if you need to make that flip. The signed axis labels show the new directions, and **undo** reverses the operation.
 
+Each locked alignment reports its angle from the requested world axis. Exact alignments use an arrow and show 0° off; alignments limited by other locks say **toward** the axis and highlight the remaining angle.
+
 In **references**, click **choose planes to average**, select two or more planes, and click **create mean plane**. Each plane has equal weight. The app orients the normals toward the first selected plane in the list, then averages the plane equations. The new plane can be used for alignment or intersections.
 
 Use **choose lines to average** to select two or more fitted lines, saved plane intersections, or frustum and cylinder axes, then click **create mean line**. Each selected line or axis has equal weight. The result is a line reference you can use for alignment or include in another average.

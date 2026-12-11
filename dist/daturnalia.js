@@ -697,8 +697,8 @@ void main() {
       pose.t[index] = value - rotate(point, pose.q)[index];
     }
   }
-  function angleFromAxis(direction, target) {
-    return Math.acos(clamp(Math.abs(dot(direction, target)), 0, 1)) * 180 / Math.PI;
+  function axisResidual(direction, axisIndex) {
+    return Math.acos(clamp(Math.abs(direction[axisIndex]), 0, 1)) * 180 / Math.PI;
   }
   function centerOnAxes(pose, point, indices) {
     const landed = worldPoint(pose, point);
@@ -727,7 +727,7 @@ void main() {
       pose: next,
       direction,
       coordinates,
-      angle: angleFromAxis(direction, target),
+      angle: axisResidual(direction, axisIndex),
       offset: Math.hypot(...requested.map((index) => landed[index])),
       blockedCoordinates: requested.filter((index) => occupied.has(index))
     };
@@ -753,7 +753,7 @@ void main() {
     return {
       pose: next,
       locks: locks.map((lock) => lock === selected ? { ...lock, direction } : lock),
-      angle: angleFromAxis(direction, target)
+      angle: axisResidual(direction, selected.axis)
     };
   }
 
@@ -2668,9 +2668,13 @@ void main() {
       const axis2 = axisName[lock.axis];
       const component = lock.direction[lock.axis];
       const sign = Math.abs(component) < 1e-10 ? "" : component < 0 ? "\u2212" : "+";
-      description.textContent = lock.label + " \u2192 " + sign + axis2;
+      const residual = axisResidual(lock.direction, lock.axis);
+      const exact = residual <= 1e-3;
+      description.textContent = lock.label + (exact ? " \u2192 " : " toward ") + sign + axis2;
       const coordinates = document.createElement("small");
-      coordinates.textContent = lock.coordinates.length ? "orientation and " + lock.coordinates.map(({ index }) => axisName[index]).join(", ") + " position" : "orientation";
+      const constraint = lock.coordinates.length ? "orientation and " + lock.coordinates.map(({ index }) => axisName[index]).join(", ") + " position" : "orientation";
+      coordinates.textContent = degrees.format(residual) + "\xB0 off \xB7 " + constraint;
+      coordinates.dataset.kind = exact ? "" : "approximate";
       description.append(coordinates);
       const flip = button("flip", () => reverseAlignment(lock));
       flip.className = "outline small";

@@ -112,8 +112,8 @@ function preserveCoordinates(pose, coordinates) {
   }
 }
 
-function angleFromAxis(direction, target) {
-  return Math.acos(clamp(Math.abs(dot(direction, target)), 0, 1)) * 180 / Math.PI;
+export function axisResidual(direction, axisIndex) {
+  return Math.acos(clamp(Math.abs(direction[axisIndex]), 0, 1)) * 180 / Math.PI;
 }
 
 export function centerOnAxes(pose, point, indices) {
@@ -144,7 +144,7 @@ export function align(pose, locks, feature, axisIndex, place) {
   const landed = worldPoint(next, feature.point);
   return {
     pose: next, direction, coordinates,
-    angle: angleFromAxis(direction, target),
+    angle: axisResidual(direction, axisIndex),
     offset: Math.hypot(...requested.map((index) => landed[index])),
     blockedCoordinates: requested.filter((index) => occupied.has(index)),
   };
@@ -175,6 +175,6 @@ export function flipAlignment(pose, locks, selected) {
   return {
     pose: next,
     locks: locks.map((lock) => lock === selected ? { ...lock, direction } : lock),
-    angle: angleFromAxis(direction, target),
+    angle: axisResidual(direction, selected.axis),
   };
 }

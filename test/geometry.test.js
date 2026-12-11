@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { align, centerOnAxes, flipAlignment, meanLine, meanPlane, planeIntersection, referenceParameters } from "../src/alignment.js";
+import { align, axisResidual, centerOnAxes, flipAlignment, meanLine, meanPlane, planeIntersection, referenceParameters } from "../src/alignment.js";
 import { fitFrustum, fitLine, fitParallelPlanes, fitPlane } from "../src/fit.js";
 import { add, cross, dot, identity, mul, norm, perpendicularBasis, rotate, rotationAxis, sub, unit, worldPoint } from "../src/math.js";
 import {
@@ -47,6 +47,11 @@ test("surface centering translates only the selected world axes", () => {
   nearVector(worldPoint(result.pose, [1, 2, 3]), [0, 21, 0]);
   nearVector(result.pose.t, [2, 20, -3]);
   nearVector(rotate([1, 0, 0], result.pose.q), [0, 1, 0]);
+});
+
+test("axis residual reports exact and constrained alignment angles", () => {
+  near(axisResidual([0, 0, -1], 2), 0);
+  near(axisResidual(unit([1, 0, 1]), 2), 45);
 });
 
 test("a mean plane weights parallel source planes equally despite opposite normals", () => {
