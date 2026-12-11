@@ -79,6 +79,14 @@ const shortcutViews = ["front", "back", "left", "right", "top", "bottom", "iso"]
 const axisColors = ["red", "green", "blue"];
 const clickTravel = 5;
 
+export function canvasColor(context, value) {
+  context.clearRect(0, 0, 1, 1);
+  context.fillStyle = value;
+  context.fillRect(0, 0, 1, 1);
+  const pixel = context.getImageData(0, 0, 1, 1).data;
+  return [pixel[0] / 255, pixel[1] / 255, pixel[2] / 255];
+}
+
 export class Viewport {
   constructor(canvas, gizmo, { pick, hover, rightClick, command, onView }) {
     this.canvas = canvas;
@@ -178,12 +186,10 @@ export class Viewport {
 
   readTheme() {
     const css = getComputedStyle(document.documentElement);
-    const converter = document.createElement("canvas").getContext("2d");
-    const token = (key) => {
-      converter.fillStyle = css.getPropertyValue("--argento-" + key).trim();
-      const color = converter.fillStyle;
-      return [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255);
-    };
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const converter = canvas.getContext("2d");
+    const token = (key) => canvasColor(converter, css.getPropertyValue("--argento-" + key).trim());
     const mix = (a, b, amount) => add(mul(a, 1 - amount), mul(b, amount));
     const background = token("surface-sunk");
     const dark = background[0] + background[1] + background[2] < 1.4;
@@ -314,7 +320,7 @@ export class Viewport {
       button.style.setProperty("--x", (46 + x) + "px");
       button.style.setProperty("--y", (46 + y) + "px");
       button.style.zIndex = String(Math.round(5 + z * 3));
-      context.strokeStyle = "rgb(" + this.colors.axes[i].map((v) => Math.round(v * 255)).join(" ") + ")";
+      context.strokeStyle = "rgb(" + this.colors.axes[i].map((v) => Math.round(v * 255)).join(", ") + ")";
       context.lineWidth = 1.6;
       context.beginPath();
       context.moveTo(46, 46);

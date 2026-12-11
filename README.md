@@ -1,5 +1,7 @@
 # Daturnalia
 
+[Open Daturnalia](https://silverman.github.io/daturnalia/)
+
 Align a CrealityScan STL to world coordinates before importing it into CAD. The app handles ASCII and binary STL files in the browser and exports an aligned binary STL in the original coordinate units.
 
 ## Run

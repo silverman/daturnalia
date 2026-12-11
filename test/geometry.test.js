@@ -9,11 +9,25 @@ import {
 } from "../src/mesh.js";
 import { buildPicker } from "../src/pick.js";
 import { simplifyMesh } from "../src/simplify.js";
+import { canvasColor } from "../src/viewport.js";
 
 const near = (actual, expected, tolerance = 1e-8) =>
   assert.ok(Math.abs(actual - expected) < tolerance, actual + " ≠ " + expected);
 const nearVector = (actual, expected) => near(norm(sub(actual, expected)), 0);
 const plane = (direction, point) => ({ type: "plane", direction: unit(direction), point });
+
+test("theme colors use canvas pixels rather than browser-specific fill style serialization", () => {
+  let assigned;
+  const context = {
+    clearRect() {},
+    fillRect() {},
+    set fillStyle(value) { assigned = value; },
+    get fillStyle() { return "rgb(29, 32, 33)"; },
+    getImageData() { return { data: Uint8ClampedArray.of(29, 32, 33, 255) }; },
+  };
+  assert.deepEqual(canvasColor(context, "#1d2021"), [29 / 255, 32 / 255, 33 / 255]);
+  assert.equal(assigned, "#1d2021");
+});
 
 test("a mean plane weights parallel source planes equally despite opposite normals", () => {
   const result = meanPlane([
