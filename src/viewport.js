@@ -1,14 +1,36 @@
-import { add, sub, dot, cross, mul, unit, clamp, rotate, rotationAxis, conjugate, axis } from "./math.js";
+import { add, sub, dot, cross, mul, unit, clamp, rotate, rotationAxis, conjugate, axis, perpendicularBasis } from "./math.js";
+import { unionFaces } from "./mesh.js";
 
 const vertexShader = `#version 300 es
 in vec3 position;
+in vec3 segmentEnd;
 uniform vec3 right, up, back, offset;
-uniform vec2 scale;
-uniform float pointSize, bias;
+uniform vec2 scale, viewportSize;
+uniform float pointSize, bias, strokeWidth;
 out vec3 view;
+
+vec3 toView(vec3 p) {
+  return vec3(dot(right, p), dot(up, p), dot(back, p)) + offset;
+}
+
 void main() {
-  view = vec3(dot(right, position), dot(up, position), dot(back, position)) + offset;
+  view = toView(position);
+  vec2 strokeOffset = vec2(0.0);
+  if (strokeWidth > 0.0) {
+    vec3 end = toView(segmentEnd);
+    vec2 span = (end.xy - view.xy) * scale * viewportSize;
+    float lengthPx = length(span);
+    vec2 along = lengthPx > 0.0 ? span / lengthPx : vec2(1.0, 0.0);
+    vec2 across = vec2(-along.y, along.x);
+    int i = gl_VertexID;
+    bool farEnd = i == 2 || i == 3 || i == 5;
+    float side = i == 1 || i >= 4 ? 1.0 : -1.0;
+    // Two triangles form a screen-space stroke with square ends.
+    strokeOffset = (side * across + (farEnd ? along : -along)) * strokeWidth / viewportSize;
+    view = farEnd ? end : view;
+  }
   gl_Position = vec4(view.xy * scale, -view.z / 8.0 + bias, 1.0);
+  gl_Position.xy += strokeOffset;
   gl_PointSize = pointSize;
 }`;
 
@@ -17,12 +39,18 @@ precision highp float;
 in vec3 view;
 uniform vec4 color;
 uniform int mode;
+uniform mat3 viewToWorld;
 out vec4 pixel;
 void main() {
   if (mode == 2 && distance(gl_PointCoord, vec2(0.5)) > 0.5) discard;
   float light = 1.0;
-  if (mode == 1) {
+  if (mode == 1 || mode == 3) {
     vec3 normal = normalize(cross(dFdx(view), dFdy(view)));
+    if (mode == 3) {
+      vec3 worldNormal = viewToWorld * (gl_FrontFacing ? normal : -normal);
+      pixel = vec4(0.5 + 0.5 * worldNormal, 1.0);
+      return;
+    }
     light = 0.50 + 0.53 * max(0.0, dot(normal, normalize(vec3(-0.28, 0.62, 0.71))));
   }
   pixel = vec4(color.rgb * light, color.a);
@@ -49,30 +77,34 @@ const views = {
 };
 const shortcutViews = ["front", "back", "left", "right", "top", "bottom", "iso"];
 const axisColors = ["red", "green", "blue"];
+const clickTravel = 5;
 
 export class Viewport {
-  constructor(canvas, gizmo, { pick, hover, command, changedView }) {
+  constructor(canvas, gizmo, { pick, hover, rightClick, command, onView }) {
     this.canvas = canvas;
     this.gizmo = gizmo;
     this.onView = onView;
-    this.changedView = changedView;
     this.gl = canvas.getContext("webgl2", { antialias: true, alpha: false });
     if (!this.gl) throw new Error("A browser with WebGL 2 is needed for the 3D viewport.");
     const gl = this.gl;
     this.program = createProgram(gl);
-    this.uniform = Object.fromEntries(["right", "up", "back", "offset", "scale", "pointSize", "bias", "color", "mode"]
+    this.uniform = Object.fromEntries(["right", "up", "back", "offset", "scale", "pointSize", "bias", "color", "mode", "viewToWorld",
+      "viewportSize", "strokeWidth"]
       .map((key) => [key, gl.getUniformLocation(this.program, key)]));
     this.position = gl.getAttribLocation(this.program, "position");
+    this.segmentEnd = gl.getAttribLocation(this.program, "segmentEnd");
     this.staticBuffers = {};
-    for (const name of ["mesh", "faces", "edges", "region", "lines"]) this.staticBuffers[name] = gl.createBuffer();
+    for (const name of ["mesh", "faces", "edges", "region", "lines", "strokes"]) this.staticBuffers[name] = gl.createBuffer();
     this.grid = true;
     this.wire = false;
+    this.normals = false;
     this.target = [0, 0, 0];
     this.span = 1.24;
     this.overlays = {};
+    this.regionIndices = 0;
     this.readTheme();
     this.view("tri");
-    new ResizeObserver(() => this.invalidate()).observe(canvas);
+    new ResizeObserver(() => this.invalidate()).observe(canvas.parentElement);
     for (const event of ["argento:themechange", "argento:palettechange"]) {
       document.addEventListener(event, () => { this.readTheme(); this.invalidate(); });
     }
@@ -82,6 +114,7 @@ export class Viewport {
     canvas.addEventListener("contextmenu", (event) => event.preventDefault());
     canvas.addEventListener("pointerdown", (event) => {
       if (![0, 1, 2].includes(event.button)) return;
+      hover(null);
       canvas.focus({ preventScroll: true });
       canvas.setPointerCapture(event.pointerId);
       dragging = { id: event.pointerId, x: event.clientX, y: event.clientY, travel: 0,
@@ -95,13 +128,16 @@ export class Viewport {
       }
       const x = event.clientX - dragging.x, y = event.clientY - dragging.y;
       Object.assign(dragging, { x: event.clientX, y: event.clientY, travel: dragging.travel + Math.hypot(x, y) });
+      if (dragging.button === 2 && dragging.travel <= clickTravel) return;
       if (dragging.pan) this.pan(x, y);
       else if (dragging.button === 2) this.orbit(x * 0.008, y * 0.008);
     });
     canvas.addEventListener("pointerup", (event) => {
       if (dragging?.id !== event.pointerId) return;
-      if (dragging.travel <= 5) {
+      const travel = dragging.travel + Math.hypot(event.clientX - dragging.x, event.clientY - dragging.y);
+      if (travel <= clickTravel) {
         if (dragging.button === 0) pick(event);
+        if (dragging.button === 2 && !dragging.pan) rightClick();
         if (dragging.button === 1) {
           if (event.timeStamp - middleClick < 320) this.fit();
           middleClick = event.timeStamp;
@@ -117,13 +153,16 @@ export class Viewport {
       this.zoom(Math.exp(clamp(delta, -250, 250) * 0.0018), event);
     }, { passive: false });
     document.addEventListener("keydown", (event) => {
-      if (event.metaKey || event.altKey || event.defaultPrevented ||
-          event.target.closest("input, select, button, textarea, summary, [contenteditable]")) return;
+      if (event.metaKey || event.altKey || event.defaultPrevented || event.isComposing || event.target.closest("dialog")) return;
+      const digit = /^Digit([1-7])$/.exec(event.code);
+      if (digit && event.shiftKey && !event.ctrlKey) {
+        this.view(shortcutViews[Number(digit[1]) - 1]);
+        event.preventDefault();
+        return;
+      }
+      if (event.target.closest("input, select, button, textarea, summary, [contenteditable]")) return;
       const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-      const savedView = shortcutViews[Number(event.code.replace(/^Digit/, "")) - 1];
-      if (savedView && event.shiftKey && !event.ctrlKey) {
-        this.view(savedView);
-      } else if (directions[event.key]) {
+      if (directions[event.key]) {
         const [x, y] = directions[event.key];
         if (event.ctrlKey && event.shiftKey) this.pan(x * 28, y * 28);
         else {
@@ -134,7 +173,7 @@ export class Viewport {
       else if (event.key.toLowerCase() === "f" && !event.ctrlKey) this.fit();
       else if (!command(event)) return;
       event.preventDefault();
-    });
+    }, { capture: true });
   }
 
   readTheme() {
@@ -169,7 +208,7 @@ export class Viewport {
   upload(name, kind, data) {
     const gl = this.gl;
     gl.bindBuffer(kind, this.staticBuffers[name]);
-    gl.bufferData(kind, data, name === "lines" ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
+    gl.bufferData(kind, data, name === "lines" || name === "strokes" ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
   }
 
   setPose(pose) {
@@ -179,8 +218,20 @@ export class Viewport {
   }
 
   setOverlays(overlays) {
-    if (overlays.region !== this.overlays.region && overlays.region) {
-      this.upload("region", this.gl.ELEMENT_ARRAY_BUFFER, overlays.region);
+    const { regions } = overlays;
+    const previous = this.overlays.regions ?? [];
+    if (regions.length !== previous.length || regions.some((region, i) => region !== previous[i])) {
+      const indexCount = Math.min(this.mesh.faces.length, regions.reduce((sum, region) => sum + region.length * 3, 0));
+      const indices = new Uint32Array(indexCount);
+      let end = 0;
+      for (const face of unionFaces(this.mesh, regions)) {
+        const i = face * 3;
+        indices[end++] = this.mesh.faces[i];
+        indices[end++] = this.mesh.faces[i + 1];
+        indices[end++] = this.mesh.faces[i + 2];
+      }
+      this.upload("region", this.gl.ELEMENT_ARRAY_BUFFER, indices.subarray(0, end));
+      this.regionIndices = end;
     }
     this.overlays = overlays;
     this.invalidate();
@@ -208,7 +259,7 @@ export class Viewport {
     this.back = unit(rotate(rotate(this.back, yaw), pitch));
     this.right = unit(rotate(this.right, yaw));
     this.up = unit(cross(this.back, this.right));
-    this.changedView();
+    this.onView("custom");
     this.invalidate();
   }
 
@@ -305,6 +356,35 @@ export class Viewport {
     gl.drawArrays(glMode, 0, points.length);
   }
 
+  stroke(points, mode = this.gl.LINES) {
+    const { gl, position, segmentEnd, uniform } = this;
+    if (points.length < 2) return;
+    const count = mode === gl.LINES ? points.length / 2
+      : mode === gl.LINE_LOOP ? points.length : points.length - 1;
+    const size = this.mesh.size;
+    const segments = new Float32Array(count * 6);
+    for (let i = 0; i < count; i++) {
+      const start = mode === gl.LINES ? i * 2 : i;
+      const a = points[start], b = points[(start + 1) % points.length];
+      for (let j = 0; j < 3; j++) {
+        segments[i * 6 + j] = a[j] / size;
+        segments[i * 6 + 3 + j] = b[j] / size;
+      }
+    }
+    this.upload("strokes", gl.ARRAY_BUFFER, segments);
+    gl.enableVertexAttribArray(segmentEnd);
+    gl.vertexAttribPointer(position, 3, gl.FLOAT, false, 24, 0);
+    gl.vertexAttribPointer(segmentEnd, 3, gl.FLOAT, false, 24, 12);
+    gl.vertexAttribDivisor(position, 1);
+    gl.vertexAttribDivisor(segmentEnd, 1);
+    gl.uniform1f(uniform.strokeWidth, 3);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
+    gl.uniform1f(uniform.strokeWidth, 0);
+    gl.vertexAttribDivisor(position, 0);
+    gl.vertexAttribDivisor(segmentEnd, 0);
+    gl.disableVertexAttribArray(segmentEnd);
+  }
+
   drawGrid() {
     const { gl, colors } = this;
     const magnitude = 10 ** Math.floor(Math.log10(this.mesh.size * this.span / 9));
@@ -339,6 +419,31 @@ export class Viewport {
     gl.enable(gl.DEPTH_TEST);
   }
 
+  drawReferenceLine(line, color, opacity) {
+    const length = this.mesh.size * 0.44;
+    const [start, end] = line.range ?? [-length, length];
+    this.style(color, opacity, 0, -0.0002);
+    this.stroke([add(line.point, mul(line.direction, start)), add(line.point, mul(line.direction, end))]);
+  }
+
+  drawFrustum(entry, color, selected) {
+    const [u, v] = perpendicularBasis(entry.direction);
+    const rings = entry.range.map((z) => {
+      const center = add(entry.point, mul(entry.direction, z));
+      const radius = Math.max(0, entry.radius + entry.slope * z);
+      return Array.from({ length: 64 }, (_, i) => {
+        const angle = i * Math.PI / 32;
+        return add(center, add(mul(u, radius * Math.cos(angle)), mul(v, radius * Math.sin(angle))));
+      });
+    });
+    this.style(color, selected ? 0.8 : 0.5, 0, -0.00015);
+    for (const ring of rings) this.stroke(ring, this.gl.LINE_LOOP);
+    this.stroke([0, 16, 32, 48].flatMap((i) => [rings[0][i], rings[1][i]]));
+    if (selected) this.gl.disable(this.gl.DEPTH_TEST);
+    this.drawReferenceLine(entry, color, selected ? 1 : 0.65);
+    if (selected) this.gl.enable(this.gl.DEPTH_TEST);
+  }
+
   draw() {
     const { gl, canvas, uniform: u, colors } = this;
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
@@ -358,11 +463,13 @@ export class Viewport {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     const zoom = 2 * Math.min(width, height) / this.span;
     gl.uniform2f(u.scale, zoom / width, zoom / height);
+    gl.uniform2f(u.viewportSize, width, height);
     if (this.grid) this.drawGrid();
     this.modelTransform(true);
     this.vertexBuffer("mesh");
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.staticBuffers.faces);
-    this.style(colors.mesh, 1, 1);
+    if (this.normals) gl.uniformMatrix3fv(u.viewToWorld, false, [...this.right, ...this.up, ...this.back]);
+    this.style(colors.mesh, 1, this.normals ? 3 : 1);
     gl.drawElements(gl.TRIANGLES, this.mesh.faces.length, gl.UNSIGNED_INT, 0);
 
     if (this.wire) {
@@ -370,38 +477,48 @@ export class Viewport {
       this.style(colors.edge, 0.38, 0, -0.00008);
       gl.drawElements(gl.LINES, this.mesh.edges.length, gl.UNSIGNED_INT, 0);
     }
-    const { region, path = [], marks = [], hovered, planes = [], active, line } = this.overlays;
-    if (region) {
+    const { path = [], marks = [], savedPaths = [], hovered, references = [], active, intersection } = this.overlays;
+    if (this.regionIndices) {
       this.style(colors.selection, 0.38, 0, -0.0001);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.staticBuffers.region);
-      gl.drawElements(gl.TRIANGLES, region.length, gl.UNSIGNED_INT, 0);
+      gl.drawElements(gl.TRIANGLES, this.regionIndices, gl.UNSIGNED_INT, 0);
     }
     const point = (index) => Array.from(this.mesh.positions.subarray(index * 3, index * 3 + 3));
     gl.depthMask(false);
-    for (const [i, plane] of planes.entries()) {
+    for (const [i, entry] of references.entries()) {
       const tint = colors.planes[i % colors.planes.length];
+      const selected = entry.id === active;
+      if (entry.type === "line") {
+        this.drawReferenceLine(entry, tint, selected ? 1 : 0.65);
+        continue;
+      }
+      if (entry.type === "frustum") {
+        this.drawFrustum(entry, tint, selected);
+        continue;
+      }
+      const plane = entry;
       const normal = plane.direction;
-      const tangent = unit(cross(normal, Math.abs(normal[2]) < 0.8 ? axis(2) : axis(1)));
+      const [tangent, bitangent] = perpendicularBasis(normal);
       const radius = Math.max(plane.radius * 0.86, this.mesh.size * 0.018);
-      const a = mul(tangent, radius), b = mul(cross(normal, tangent), radius);
+      const a = mul(tangent, radius), b = mul(bitangent, radius);
       const corners = [add(a, b), sub(a, b), mul(add(a, b), -1), sub(b, a)].map((p) => add(plane.point, p));
-      this.style(tint, active === i ? 0.28 : 0.13, 0, -0.00013);
+      this.style(tint, selected ? 0.28 : 0.13, 0, -0.00013);
       this.primitives([corners[0], corners[1], corners[2], corners[0], corners[2], corners[3]], gl.TRIANGLES);
-      this.style(tint, active === i ? 0.95 : 0.55, 0, -0.00015);
-      this.primitives(corners, gl.LINE_LOOP);
+      this.style(tint, selected ? 0.95 : 0.55, 0, -0.00015);
+      this.stroke(corners, gl.LINE_LOOP);
       const stem = mul(normal, Math.min(this.mesh.size * 0.18, radius * 0.8));
       const end = add(plane.point, stem);
       const barb = sub(end, mul(stem, 0.24));
       const wing = mul(tangent, Math.hypot(...stem) * 0.095);
-      this.primitives([plane.point, end, end, add(barb, wing), end, sub(barb, wing)], gl.LINES);
+      this.stroke([plane.point, end, end, add(barb, wing), end, sub(barb, wing)]);
     }
-    if (line) {
-      const length = this.mesh.size * 0.44;
-      this.style(colors.accent, 1, 0, -0.0002);
-      this.primitives([add(line.point, mul(line.direction, -length)), add(line.point, mul(line.direction, length))], gl.LINES);
-    }
+    if (intersection) this.drawReferenceLine(intersection, colors.accent, 1);
+    this.style(colors.selection, 0.65, 0, -0.00026);
+    for (const path of savedPaths) this.stroke(path.map(point), gl.LINE_STRIP);
+    this.style(colors.selection, 0.65, 2, -0.00028, 6);
+    this.primitives(savedPaths.flatMap((path) => [point(path[0]), point(path.at(-1))]), gl.POINTS);
     this.style(colors.selection, 1, 0, -0.00026);
-    this.primitives(path.map(point), gl.LINE_STRIP);
+    this.stroke(path.map(point), gl.LINE_STRIP);
     this.style(colors.selection, 1, 2, -0.00028, 8);
     this.primitives(marks.map(point), gl.POINTS);
     if (hovered != null) {

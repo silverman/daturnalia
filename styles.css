@@ -55,13 +55,14 @@ select, input:not([type="checkbox"]):not([type="radio"]) {
   background: var(--argento-surface);
   border-bottom: 1px solid var(--argento-border);
 }
-.brand, .file-actions, .scene-actions, .file-identity, .buttons, .appearance {
+.brand, .file-actions, .buttons, .appearance {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
 }
 .brand { gap: 0.8rem }
+.file-actions { flex-wrap: wrap }
 .brand-mark {
   flex: 0 0 2.2rem;
   position: relative;
@@ -116,19 +117,80 @@ select, input:not([type="checkbox"]):not([type="radio"]) {
   gap: 0.55rem;
   padding: 0.6rem 0.85rem;
 }
-.scene-header { border-bottom: 1px solid var(--argento-border); min-height: 3.6rem }
-.scene-header select { width: 7.35rem }
-.file-identity strong, .file-identity small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.file-identity > div:last-child { min-width: 0 }
-.file-identity strong { font-size: 0.94rem }
-.file-identity small { color: var(--argento-text-muted); font-size: 0.81rem }
-.file-icon {
-  border: 1px solid var(--argento-border);
-  border-radius: 0.33rem;
-  font-size: 0.67rem;
-  color: var(--argento-text-muted);
-  padding: 0.3rem;
+.scene-header {
+  position: relative;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.65rem;
+  padding: 0.45rem 0.7rem;
+  border-bottom: 1px solid var(--argento-border);
 }
+.file-identity { flex: 1 1 9rem; min-width: 0 }
+#filename {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.94rem;
+}
+#filename:focus-visible { outline: 1px solid var(--argento-accent); outline-offset: 2px }
+.file-tooltip {
+  position: absolute;
+  z-index: 2;
+  inset-inline-start: 0.7rem;
+  max-width: calc(100% - 1.4rem);
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--argento-border);
+  border-radius: var(--argento-radius);
+  background: var(--argento-surface-raised);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+  visibility: hidden;
+}
+#filename:hover + .file-tooltip,
+#filename:focus + .file-tooltip,
+.file-tooltip:hover { visibility: visible }
+.file-tooltip small { display: block; color: var(--argento-text-muted); font-size: inherit }
+.scene-actions, .display-toggles {
+  display: flex;
+  align-items: center;
+}
+.scene-actions { flex-wrap: wrap; gap: 0.4rem; min-width: 0; max-width: 100% }
+.scene-actions select, .scene-actions button {
+  height: 2.1rem;
+  margin: 0;
+  padding: 0 0.52rem;
+  font-size: 0.875rem;
+  line-height: 1.2;
+}
+.scene-actions select:not([multiple], [size]) {
+  width: 6.6rem;
+  padding-inline-end: 1.5rem;
+  background-position: right 0.4rem center;
+}
+#zoom-fit {
+  border-color: var(--argento-border);
+  background: var(--argento-field);
+}
+#zoom-fit:is(:hover, :focus-visible) {
+  border-color: var(--argento-accent);
+  background: var(--argento-accent-wash);
+}
+.display-toggles { width: auto; margin: 0 }
+.display-toggles button {
+  border: 1px solid var(--argento-border);
+  background: var(--argento-field);
+  color: var(--argento-text-muted);
+}
+.display-toggles button:hover { color: var(--argento-text); background: var(--argento-accent-wash) }
+.display-toggles button[aria-pressed="true"] {
+  border-color: var(--argento-accent);
+  color: var(--argento-on-accent);
+  background: var(--argento-accent);
+}
+.display-toggles button:focus-visible { outline: 2px solid currentColor; outline-offset: -4px }
 .stage {
   flex: 1;
   position: relative;
@@ -137,7 +199,7 @@ select, input:not([type="checkbox"]):not([type="radio"]) {
 }
 #viewport { display: block; width: 100%; height: 100%; position: absolute; inset: 0; cursor: crosshair; touch-action: none }
 #viewport:focus-visible { outline: 1px solid var(--argento-accent); outline-offset: -2px }
-#viewport[data-mode="seed"] { cursor: cell }
+#viewport[data-mode="side"] { cursor: pointer }
 .stage-message {
   position: absolute;
   left: 1rem;
@@ -188,6 +250,9 @@ select, input:not([type="checkbox"]):not([type="radio"]) {
 .gizmo button:nth-of-type(3) { color: var(--argento-blue) }
 .gizmo button:hover { background: var(--argento-surface-raised) }
 .scene-footer {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
   min-height: 2.9rem;
   justify-content: flex-start;
   flex-wrap: wrap;
@@ -205,16 +270,30 @@ select, input:not([type="checkbox"]):not([type="radio"]) {
   padding: 0.1rem 0.26rem;
   font-size: inherit;
 }
-.view-help { position: relative; margin: 0 0 0 auto }
-.view-help summary { color: var(--argento-text-muted); white-space: nowrap }
+.view-help { margin: 0 0 0 auto }
+.view-help > summary.small {
+  color: var(--argento-accent);
+  background: var(--argento-field);
+  border: 1px solid var(--argento-accent);
+  border-radius: var(--argento-radius);
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.view-help > summary.small:hover, .view-help[open] > summary.small {
+  color: var(--argento-accent);
+  background: var(--argento-accent-wash);
+}
+.view-help[open] > summary { margin-bottom: 0 }
 .view-help summary::after { display: none }
 .view-help dl {
   position: absolute;
-  bottom: 1.4rem;
-  right: 0;
-  z-index: 10;
+  bottom: calc(100% + 0.35rem);
+  right: 0.85rem;
+  max-width: calc(100% - 1.7rem);
+  max-height: min(50vh, 21rem);
+  overflow: auto;
   display: grid;
-  grid-template-columns: max-content max-content;
+  grid-template-columns: minmax(0, max-content) minmax(0, max-content);
   gap: 0.3rem 1rem;
   margin: 0;
   border: 1px solid var(--argento-border);
@@ -230,35 +309,94 @@ select, input:not([type="checkbox"]):not([type="radio"]) {
 .panel-heading h2 { font-size: 1.11rem; font-weight: var(--argento-font-weight-heading) }
 .meta, .empty, small { font-size: 0.81rem; color: var(--argento-text-muted) }
 .instruction { min-height: 2.5rem; font-size: 0.87rem; line-height: 1.43; color: var(--argento-text-muted) }
-.patch-actions { gap: 0.23rem; margin: 0.5rem 0 0.68rem }
+.subset-actions { flex-wrap: wrap; gap: 0.23rem; margin: 0.35rem 0 0.45rem }
+.subset-actions > button { margin: 0; padding: 0.3rem 0.5rem; font-size: 0.84rem }
 .checkbox { display: flex; gap: 0.45rem; align-items: center; margin: 0.46rem 0; font-size: 0.88rem }
 .checkbox input[type="checkbox"] { margin: 0 }
-.tolerance { font-size: 0.88rem }
-.tolerance input { margin-top: 0.25rem }
+.outlier-field { font-size: 0.88rem }
+.outlier-field input { margin-top: 0.25rem }
+.fit-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem }
+.fit-actions button { font-size: 0.82rem; padding-inline: 0.3rem; white-space: normal }
 .panel button.full { margin-top: 0.45rem }
-.planes, .locks { padding: 0; margin: 0; list-style: none; max-height: 11.5rem; overflow: auto }
-.planes:empty { display: none }
-.planes li, .locks li { list-style: none; margin: 0.23rem 0 0; display: flex; align-items: center; gap: 0.35rem }
-.planes li > button:first-child {
-  flex: 1;
-  min-width: 0;
+#add-subset { margin: 0.36rem 0 0 }
+.subsets, .locks { padding: 0; margin: 0; list-style: none; max-height: 11.5rem; overflow: auto }
+.subsets:empty, .references:empty { display: none }
+.subsets > li, .locks li { display: flex; align-items: center; gap: 0.35rem; list-style: none }
+.locks li { margin: 0.23rem 0 0 }
+.subsets > li { min-height: 1.85rem; margin: 0; padding: 0.15rem 0; font-size: 0.82rem }
+.subsets > li + li { border-top: 1px solid var(--argento-border-dim) }
+.subsets > li > span { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.subsets > li > button { flex: none; margin: 0; line-height: 1.2 }
+#plane-group-hint, #plane-group-counts { margin: 0.4rem 0 }
+.subset-group:not([multiple], [size]) {
+  flex: none;
+  width: 4.55rem;
+  min-height: 1.85rem;
+  margin: 0;
+  padding-block: 0.25rem;
+  padding-inline-end: 1.5rem;
+  background-position: right 0.3rem center;
+  font-size: 0.82rem;
+  line-height: 1.2;
+}
+.measurements, .measurements > li { padding: 0; margin: 0; list-style: none }
+.measurements > li + li { margin-top: 0.45rem; padding-top: 0.45rem; border-top: 1px solid var(--argento-border-dim) }
+.measurement-row { display: flex; align-items: center; gap: 0.35rem }
+.measurement-row > strong { flex: 1; min-width: 0; color: var(--argento-accent); overflow-wrap: anywhere; font-size: 1.12rem }
+.measurement-row > button { flex: none; margin: 0 }
+.references, .references > li { padding: 0; margin: 0; list-style: none }
+.references > li + li { border-top: 1px solid var(--argento-border-dim) }
+.reference-row { display: grid; grid-template-columns: 1.85rem minmax(0, 1fr) 1.85rem }
+.reference-row > button {
+  min-height: 1.85rem;
+  margin: 0;
+  padding: 0.22rem 0.32rem;
+  font-size: 0.85rem;
+  line-height: 1.2;
+}
+.reference-row > .reference-pick {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.4rem 0.5rem;
-  background: var(--argento-field);
-  border: 1px solid var(--argento-border-dim);
+  gap: 0.42rem;
   text-align: left;
   color: var(--argento-text);
 }
-.planes li > button[aria-pressed="true"] { border-color: var(--argento-accent) }
-.planes small { margin-left: auto; font-size: 0.76rem }
+.reference-row > .reference-pick[aria-pressed="true"] { color: var(--argento-accent) }
+.reference-row > .reference-toggle { display: grid; place-items: center }
+.reference-toggle::before {
+  content: "";
+  width: 0.42rem;
+  height: 0.42rem;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+.reference-toggle[aria-expanded="true"]::before { transform: rotate(45deg) }
+.reference-details {
+  margin: 0.15rem 0 0.4rem;
+  padding: 0.55rem;
+  border: 1px solid var(--argento-border-dim);
+  border-radius: 0.3rem;
+}
+.reference-parameters { margin: 0.45rem 0 }
+.reference-parameters > div + div {
+  margin-top: 0.35rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--argento-border-dim);
+}
+.reference-parameters dt { font-size: 0.78rem; color: var(--argento-text-muted) }
+.reference-parameters dd { display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; margin: 0 }
+.reference-parameters code { font-size: 0.78rem; white-space: normal; overflow-wrap: anywhere }
+.reference-parameters button { flex: none; min-width: 3.65rem }
+#mean-reference-options { margin: 0.55rem 0 0 }
+#mean-reference-choices { max-height: 11.5rem; overflow: auto }
+.mean-reference-actions { margin-top: 0.45rem; flex-wrap: wrap; justify-content: flex-end }
 .swatch { flex: 0 0 0.58rem; height: 0.58rem; border-radius: 50%; background: var(--swatch) }
 .small { font-size: 0.8rem; padding: 0.24rem 0.4rem }
-.field-title, .plane-selects label, .axis-choice legend { font-size: 0.86rem; color: var(--argento-text-muted); margin-bottom: 0.24rem }
-.plane-selects { display: flex; gap: 0.42rem; margin-top: 0.46rem }
-.plane-selects label { flex: 1; min-width: 0 }
-.plane-selects select { margin-top: 0.19rem }
+.field-title, .reference-selects label, .axis-choice legend { font-size: 0.86rem; color: var(--argento-text-muted); margin-bottom: 0.24rem }
+.reference-selects { display: flex; gap: 0.42rem; margin-top: 0.46rem }
+.reference-selects label { flex: 1; min-width: 0 }
+.reference-selects select { margin-top: 0.19rem }
 .axis-choice { margin: 0.52rem 0 }
 .axis-options { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.32rem }
 .axis-options label { margin: 0; position: relative }
@@ -281,17 +419,18 @@ select, input:not([type="checkbox"]):not([type="radio"]) {
 .lock-panel h3 { font-size: 0.91rem }
 .locks li { justify-content: space-between; font-size: 0.82rem }
 .locks small { display: block; font-size: 0.76rem }
+.lock-actions { display: flex; flex: none; gap: 0.25rem }
 .app-footer { min-height: 2.4rem; color: var(--argento-text-muted); font-size: 0.76rem }
-.appearance button { font-size: 0.78rem; padding: 0.22rem 0.46rem }
+#session-prompt article, #simplify-prompt article { width: min(100%, 29rem) }
+#session-description, #simplify-counts, #simplify-subsets { margin: 0.65rem 0 1rem; overflow-wrap: anywhere }
+.session-actions { flex-wrap: wrap; justify-content: flex-end; margin: 0 }
+.session-actions button { margin: 0 }
 @media (max-width: 930px) {
   .workbench { grid-template-columns: minmax(0, 1fr) minmax(17.6rem, 19rem) }
-  .scene-header { flex-wrap: wrap }
-  .scene-actions { flex-wrap: wrap }
 }
 @media (max-width: 680px) {
   .topbar { flex-wrap: wrap; padding-block: 0.65rem; gap: 0.55rem }
   .workbench { grid-template-columns: minmax(0, 1fr) }
   .scene { position: relative; top: auto; height: max(26rem, 63dvh) }
-  .scene-header { min-height: 3rem }
   .app-footer { flex-wrap: wrap }
 }

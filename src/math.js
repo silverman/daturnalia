@@ -12,6 +12,11 @@ export const axis = (i) => [Number(i === 0), Number(i === 1), Number(i === 2)];
 export const identity = () => [0, 0, 0, 1];
 export const conjugate = ([x, y, z, w]) => [-x, -y, -z, w];
 
+export function perpendicularBasis(direction) {
+  const u = unit(cross(direction, Math.abs(direction[2]) < 0.8 ? axis(2) : axis(1)));
+  return [u, cross(direction, u)];
+}
+
 export function rotate(v, q) {
   const twice = mul(cross(q, v), 2);
   return add(add(v, mul(twice, q[3])), cross(q, twice));

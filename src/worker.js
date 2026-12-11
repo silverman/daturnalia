@@ -1,18 +1,47 @@
-import { readSTL, buildMesh, buildTopology, appendPath, surfaceRegion, exportSTL, demoTriangles } from "./mesh.js";
+import {
+  readSTL, buildMesh, buildTopology, appendPath, surfaceRegion, smallestSurfaceRegion,
+  countRegionVertices, unionFaces, exportSTL, demoTriangles,
+} from "./mesh.js";
 import { buildPicker } from "./pick.js";
-import { fitPlane } from "./fit.js";
+import { fitFrustum, fitLine, fitParallelPlanes, fitPlane } from "./fit.js";
+import { simplifierVersion, simplifyMesh } from "./simplify.js";
 
-let mesh, pick, region;
+let original, mesh, pick, activeTarget, activeVersion;
+const fits = { line: fitLine, plane: fitPlane, frustum: fitFrustum };
+
+function subsetInput(subsets) {
+  const regions = subsets.flatMap(({ faces }) => faces ? [faces] : []);
+  const vertices = subsets.flatMap(({ vertices }) => vertices ?? []);
+  return { region: unionFaces(mesh, regions), vertices };
+}
+
+function setMesh(base, target, version = simplifierVersion) {
+  const geometry = target === null ? base : simplifyMesh(base, target, version);
+  const keepCurrent = base === original && target !== null && geometry === base;
+  const triangleTarget = keepCurrent ? activeTarget : geometry === base ? null : target;
+  const resultVersion = keepCurrent ? activeVersion : triangleTarget === null ? null : version;
+  const unchanged = base === original && activeTarget === triangleTarget && activeVersion === resultVersion;
+  const next = unchanged ? mesh : buildTopology(geometry);
+  const nextPick = next === mesh ? pick : buildPicker(next);
+  const positions = Float32Array.from(next.positions);
+  if (positions.some((value) => !Number.isFinite(value))) throw new Error("The mesh exceeds the viewport's coordinate range.");
+  original = base;
+  activeTarget = triangleTarget;
+  activeVersion = resultVersion;
+  mesh = next;
+  pick = nextPick;
+  return {
+    positions, faces: mesh.faces, edges: mesh.edges, center: mesh.center, size: mesh.size,
+    originalTriangles: base.faces.length / 3, triangleTarget, simplifierVersion: resultVersion,
+  };
+}
+
 const handlers = {
-  load({ buffer }) {
-    const next = buildTopology(buildMesh(buffer ? readSTL(buffer) : demoTriangles()));
-    const nextPick = buildPicker(next);
-    const positions = Float32Array.from(next.positions);
-    if (positions.some((value) => !Number.isFinite(value))) throw new Error("The mesh exceeds the viewport's coordinate range.");
-    mesh = next;
-    pick = nextPick;
-    region = null;
-    return { positions, faces: mesh.faces, edges: mesh.edges, center: mesh.center, size: mesh.size };
+  load({ buffer, triangleTarget = null, simplifyVersion }) {
+    return setMesh(buildMesh(buffer ? readSTL(buffer) : demoTriangles()), triangleTarget, simplifyVersion);
+  },
+  simplify({ triangleTarget }) {
+    return setMesh(original, triangleTarget);
   },
   pick({ origin, direction }) {
     return pick(origin, direction);
@@ -20,23 +49,20 @@ const handlers = {
   path({ path, index }) {
     return appendPath(mesh, path, index);
   },
-  region({ path, face }) {
-    const next = surfaceRegion(mesh, path, face);
-    const triangles = new Uint32Array(next.length * 3);
-    const vertices = new Set();
-    for (let i = 0; i < next.length; i++) {
-      const f = next[i] * 3;
-      for (let j = 0; j < 3; j++) {
-        const vertex = mesh.faces[f + j];
-        triangles[i * 3 + j] = vertex;
-        vertices.add(vertex);
-      }
-    }
-    region = next;
-    return { triangles, vertexCount: vertices.size };
+  closePatch({ path, index }) {
+    const closed = appendPath(mesh, path, index);
+    return { path: closed, selection: smallestSurfaceRegion(mesh, closed) };
   },
-  fit({ tolerance }) {
-    return fitPlane(mesh, region, tolerance);
+  region({ path, face }) {
+    const faces = surfaceRegion(mesh, path, face);
+    return { faces, vertexCount: countRegionVertices(mesh, faces) };
+  },
+  fit({ subsets, type, outlierPercent, cylinder }) {
+    const { region, vertices } = subsetInput(subsets);
+    return fits[type](mesh, region, outlierPercent, vertices, cylinder);
+  },
+  fitParallelPlanes({ groups, outlierPercent }) {
+    return fitParallelPlanes(mesh, groups.map(subsetInput), outlierPercent);
   },
   export({ pose }) {
     return exportSTL(mesh, pose);
@@ -47,8 +73,9 @@ self.onmessage = ({ data: { id, task, payload } }) => {
   try {
     const result = handlers[task](payload);
     const transfer = result instanceof ArrayBuffer ? [result] : [];
-    if (task === "load") transfer.push(result.positions.buffer);
-    if (task === "region") transfer.push(result.triangles.buffer);
+    if (task === "load" || task === "simplify") transfer.push(result.positions.buffer);
+    if (task === "region") transfer.push(result.faces.buffer);
+    if (task === "closePatch" && result.selection) transfer.push(result.selection.faces.buffer);
     self.postMessage({ id, result }, transfer);
   } catch (error) {
     self.postMessage({ id, error: error.message });

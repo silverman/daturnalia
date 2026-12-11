@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="vendor/argento/argento.css">
   <link rel="stylesheet" href="styles.css">
   <script defer src="vendor/argento/argento.js"></script>
-  <script type="module" src="src/app.js"></script>
+  <script defer src="dist/scan-align.js"></script>
 </head>
 <body class="ag-app">
   <header class="topbar">
@@ -18,118 +18,196 @@
       <div><h1>Scan Align</h1><p>STL alignment workbench</p></div>
     </div>
     <div class="file-actions">
-      <button id="demo" type="button" class="quiet">Demo scan</button>
-      <button id="open" type="button" class="outline">Open STL</button>
+      <button id="demo" type="button" class="quiet">demo scan</button>
+      <button id="open" type="button" class="outline">open STL</button>
       <input id="file" type="file" accept=".stl,model/stl" hidden>
-      <button id="export" type="button" disabled>Export STL</button>
+      <button id="simplify" type="button" class="outline" disabled>simplify mesh</button>
+      <button id="restore-mesh" type="button" class="outline" hidden disabled>restore full mesh</button>
+      <button id="export" type="button" disabled>export STL</button>
     </div>
   </header>
 
   <main class="workbench">
-    <section class="scene" aria-label="Mesh viewport">
+    <section class="scene" aria-label="mesh viewport">
       <div class="scene-header">
         <div class="file-identity">
-          <div class="file-icon" aria-hidden="true">STL</div>
-          <div><strong id="filename">Loading demo…</strong><small id="mesh-info">Preparing mesh</small></div>
+          <strong id="filename" tabindex="0" aria-describedby="mesh-info">loading demo…</strong>
+          <div id="file-tooltip" class="file-tooltip" role="tooltip" hidden>
+            <span id="full-filename" aria-hidden="true"></span>
+            <small id="mesh-info"></small>
+          </div>
         </div>
-        <div class="scene-actions" aria-label="View controls">
-          <select id="view" aria-label="Camera view">
-            <option value="tri">Trimetric</option><option value="iso">Isometric</option><option value="top">Top</option><option value="bottom">Bottom</option>
-            <option value="front">Front</option><option value="back">Back</option>
-            <option value="left">Left</option><option value="right">Right</option><option value="custom" hidden>Custom</option>
-          </select>
-          <button id="zoom-fit" type="button" class="quiet" title="Zoom to fit (F)">Fit</button>
-          <button id="grid" type="button" class="quiet" aria-pressed="true">Grid</button>
-          <button id="wire" type="button" class="quiet" aria-pressed="false">Mesh edges</button>
+        <div class="scene-actions">
+          <div class="ag-input-group">
+            <label for="view" class="ag-input-group-text">view</label>
+            <select id="view">
+              <option value="tri">trimetric</option><option value="iso">isometric</option><option value="top">top</option><option value="bottom">bottom</option>
+              <option value="front">front</option><option value="back">back</option>
+              <option value="left">left</option><option value="right">right</option><option value="custom" hidden>custom</option>
+            </select>
+            <button id="zoom-fit" type="button" class="outline" aria-label="fit view" title="zoom to fit (F)">fit</button>
+          </div>
+          <div class="display-toggles" role="group" aria-label="mesh display">
+            <button id="grid" type="button" aria-pressed="true">grid</button>
+            <button id="wire" type="button" aria-pressed="false">mesh edges</button>
+            <button id="normals" type="button" aria-pressed="false" title="Color faces by their world orientation. X = red, Y = green, Z = blue.">normal colors</button>
+          </div>
         </div>
       </div>
       <div id="stage" class="stage">
-        <canvas id="viewport" tabindex="0" aria-label="Interactive 3D scan. Right drag to rotate. Click to select a surface vertex."></canvas>
-        <div id="gizmo" class="gizmo" aria-label="World axes">
+        <canvas id="viewport" tabindex="0" aria-label="interactive 3D scan. Left-click to pick a vertex or switch the selected side. Right-click to close the loop or add the selected patch as a subset. Right-drag to rotate."></canvas>
+        <div id="gizmo" class="gizmo" aria-label="world axes">
           <canvas width="184" height="184" aria-hidden="true"></canvas>
-          <button type="button" data-view="right" title="Right view" aria-label="View from positive X">X</button>
-          <button type="button" data-view="back" title="Back view" aria-label="View from positive Y">Y</button>
-          <button type="button" data-view="top" title="Top view" aria-label="View from positive Z">Z</button>
+          <button type="button" data-view="right" title="right view" aria-label="view from positive X">X</button>
+          <button type="button" data-view="back" title="back view" aria-label="view from positive Y">Y</button>
+          <button type="button" data-view="top" title="top view" aria-label="view from positive Z">Z</button>
         </div>
-        <div id="drop-indicator" class="drop-indicator" hidden>Drop STL to open</div>
-        <div id="stage-message" class="stage-message" role="status">Preparing demo scan…</div>
+        <div id="drop-indicator" class="drop-indicator" hidden>drop STL to open</div>
+        <div id="stage-message" class="stage-message" role="status">preparing demo scan…</div>
       </div>
       <div class="scene-footer">
-        <span><kbd>Right drag</kbd> Orbit</span><span><kbd>Middle drag</kbd> Pan</span>
-        <span><kbd>Scroll</kbd> Zoom</span><span><kbd>F</kbd> Fit</span>
+        <span><kbd>right drag</kbd> orbit</span><span><kbd>middle drag</kbd> pan</span>
+        <span><kbd>scroll</kbd> zoom</span><span><kbd>F</kbd> fit</span>
         <details class="view-help">
-          <summary>Shortcuts</summary>
+          <summary class="small">shortcuts</summary>
           <dl>
-            <dt>Ctrl + right drag</dt><dd>Pan</dd>
-            <dt>Arrow keys</dt><dd>Orbit 15°</dd>
-            <dt>Shift / Ctrl + arrows</dt><dd>Orbit 90° / 5°</dd>
-            <dt>Ctrl + Shift + arrows</dt><dd>Pan</dd>
-            <dt>Shift + 1–7</dt><dd>Standard views</dd>
-            <dt>Z / Shift + Z</dt><dd>Zoom out / in</dd>
-            <dt>F / double middle click</dt><dd>Fit view</dd>
-            <dt>Enter</dt><dd>Close boundary</dd>
-            <dt>Backspace / Escape</dt><dd>Undo point / clear boundary</dd>
+            <dt>Ctrl + right drag</dt><dd>pan</dd>
+            <dt>arrow keys</dt><dd>orbit 15°</dd>
+            <dt>Shift / Ctrl + arrows</dt><dd>orbit 90° / 5°</dd>
+            <dt>Ctrl + Shift + arrows</dt><dd>pan</dd>
+            <dt>Shift + 1–7</dt><dd>standard views</dd>
+            <dt>Z / Shift + Z</dt><dd>zoom out / in</dd>
+            <dt>F / double middle click</dt><dd>fit view</dd>
+            <dt>right-click / Enter</dt><dd>close boundary</dd>
+            <dt>right-click with a patch selected</dt><dd>add another subset</dd>
+            <dt>Backspace / Escape</dt><dd>undo point / clear boundary</dd>
           </dl>
         </details>
       </div>
     </section>
 
-    <aside class="inspector" aria-label="Scan alignment controls">
+    <aside class="inspector" aria-label="scan alignment controls">
       <section class="panel">
-        <div class="panel-heading"><h2>Surface patch</h2><span class="meta" id="patch-count">0 points</span></div>
-        <p class="instruction" id="patch-instruction">Click vertices around a flat area. Each segment follows the mesh surface.</p>
-        <div class="buttons patch-actions">
-          <button id="close-patch" type="button" class="outline" disabled>Close loop</button>
-          <button id="undo-point" type="button" class="quiet" disabled>Undo point</button>
-          <button id="clear-patch" type="button" class="quiet" disabled>Clear</button>
+        <div class="panel-heading"><h2>subsets</h2><span class="meta" id="subset-count">0 points</span></div>
+        <p class="instruction" id="subset-instruction">Click vertices to trace a path along the mesh.</p>
+        <div class="buttons subset-actions">
+          <button id="close-subset" type="button" class="outline" disabled>close loop</button>
+          <button id="undo-point" type="button" class="outline" disabled>undo point</button>
+          <button id="clear-subset" type="button" class="outline" disabled>clear</button>
         </div>
-        <label class="checkbox" for="robust"><input id="robust" type="checkbox"> Ignore outliers (RANSAC)</label>
-        <label id="tolerance-field" for="tolerance" class="tolerance" hidden>Outlier distance <small>STL units</small>
-          <input id="tolerance" type="number" min="0" step="any" inputmode="decimal">
+        <p class="meta" id="plane-group-hint" hidden>Assign subsets to group A or B.</p>
+        <ul id="subsets" class="subsets" aria-label="subsets"></ul>
+        <button id="add-subset" type="button" class="outline full" disabled>add another subset</button>
+        <label class="checkbox" for="robust"><input id="robust" type="checkbox"> ignore outliers</label>
+        <label id="outlier-field" for="outlier-percent" class="outlier-field" hidden>outliers to ignore (%)
+          <input id="outlier-percent" type="number" min="0" max="49" step="any" value="10" inputmode="decimal">
         </label>
-        <button id="fit-plane" type="button" class="full" disabled>Fit plane</button>
+        <label id="cylinder-option" class="checkbox" for="cylinder"><input id="cylinder" type="checkbox"> constrain frustum to cylinder</label>
+        <div id="fit-actions" class="fit-actions">
+          <button id="fit-plane" type="button" disabled>fit plane</button>
+          <button id="fit-line" type="button" disabled>fit line</button>
+          <button id="fit-frustum" type="button" disabled>fit frustum</button>
+        </div>
+        <button id="measure-plane-spacing" type="button" class="outline full" aria-controls="plane-group-options" aria-expanded="false" disabled>measure plane spacing</button>
+        <div id="plane-group-options" hidden>
+          <p id="plane-group-counts" class="meta"></p>
+          <button id="fit-parallel-planes" type="button" class="full" disabled>fit parallel planes</button>
+        </div>
       </section>
 
-      <section class="panel plane-panel">
-        <div class="panel-heading"><h2>Fitted planes</h2><span class="meta" id="plane-count">0 planes</span></div>
-        <p class="empty" id="planes-empty">Fit a surface patch to add a reference plane.</p>
-        <ul id="planes" class="planes"></ul>
+      <section id="measurements-panel" class="panel" hidden>
+        <div class="panel-heading"><h2>plane spacing</h2></div>
+        <ul id="measurements" class="measurements" aria-label="plane spacing measurements"></ul>
+      </section>
+
+      <section class="panel">
+        <div class="panel-heading"><h2>references</h2><span class="meta" id="reference-count">0 references</span></div>
+        <p class="empty" id="references-empty">Fit a plane, line, or frustum to add a reference.</p>
+        <ul id="references" class="references"></ul>
+        <div id="mean-reference-actions">
+          <button id="mean-plane" type="button" class="outline full" aria-expanded="false" aria-controls="mean-reference-options" disabled>choose planes to average</button>
+          <button id="mean-line" type="button" class="outline full" aria-expanded="false" aria-controls="mean-reference-options" disabled>choose lines to average</button>
+        </div>
+        <fieldset id="mean-reference-options" hidden>
+          <legend id="mean-reference-legend" class="field-title">select at least two planes</legend>
+          <div id="mean-reference-choices"></div>
+          <div class="buttons mean-reference-actions">
+            <button id="cancel-mean-reference" type="button" class="outline">cancel</button>
+            <button id="create-mean-reference" type="button" disabled>create mean plane</button>
+          </div>
+        </fieldset>
       </section>
 
       <section class="panel alignment-panel">
-        <div class="panel-heading"><h2>Alignment</h2><button id="undo-pose" type="button" class="quiet small" disabled>Undo</button></div>
-        <label for="feature" class="field-title">Reference</label>
+        <div class="panel-heading"><h2>alignment</h2><button id="undo-pose" type="button" class="outline small" disabled>undo</button></div>
+        <label for="feature" class="field-title">reference</label>
         <select id="feature" disabled>
-          <option value="plane">Plane normal</option><option value="line" disabled>Plane intersection</option>
+          <option value="plane">plane normal</option>
+          <option value="line" disabled>line</option>
+          <option value="frustum" disabled>frustum or cylinder axis</option>
+          <option value="intersection" disabled>plane intersection</option>
         </select>
-        <div class="plane-selects">
-          <label for="plane-a"><span id="plane-a-label">Plane</span><select id="plane-a" disabled><option>Fit a plane first</option></select></label>
-          <label for="plane-b" id="second-plane" hidden>Second plane<select id="plane-b" disabled></select></label>
+        <div class="reference-selects">
+          <label for="reference-a"><span id="reference-a-label">plane</span><select id="reference-a" disabled><option>create a reference first</option></select></label>
+          <label for="plane-b" id="second-plane" hidden>second plane<select id="plane-b" disabled></select></label>
         </div>
+        <button id="save-intersection" type="button" class="outline small" disabled hidden>save as line</button>
         <fieldset class="axis-choice">
-          <legend>World axis</legend>
+          <legend>world axis</legend>
           <div class="axis-options">
             <label><input name="axis" value="0" type="radio" disabled><span>X</span></label>
             <label><input name="axis" value="1" type="radio" disabled><span>Y</span></label>
             <label><input name="axis" value="2" type="radio" disabled checked><span>Z</span></label>
           </div>
         </fieldset>
-        <label class="checkbox" for="place"><input id="place" type="checkbox" checked><span id="place-label">Place plane at axis origin</span></label>
-        <label class="checkbox" for="lock"><input id="lock" type="checkbox" checked> Lock this alignment</label>
-        <button id="apply" type="button" class="full" disabled>Align</button>
+        <label class="checkbox" for="place"><input id="place" type="checkbox" checked><span id="place-label">place plane at axis origin</span></label>
+        <label class="checkbox" for="lock"><input id="lock" type="checkbox" checked> lock this alignment</label>
+        <button id="apply" type="button" class="full" disabled>align</button>
         <p id="residual" class="result" role="status" hidden></p>
         <div id="lock-panel" class="lock-panel" hidden>
-          <h3>Locked alignments</h3>
+          <h3>locked alignments</h3>
           <ul id="locks" class="locks"></ul>
         </div>
       </section>
     </aside>
   </main>
+  <dialog id="session-prompt" aria-labelledby="session-title" aria-describedby="session-description">
+    <article>
+      <h2 id="session-title">saved alignment session</h2>
+      <p id="session-description"></p>
+      <form method="dialog" class="buttons session-actions">
+        <button type="submit" value="cancel" class="outline">cancel</button>
+        <button type="submit" value="overwrite" class="outline">overwrite session</button>
+        <button id="restore-session" type="submit" value="restore" autofocus>restore session</button>
+      </form>
+    </article>
+  </dialog>
+  <dialog id="simplify-prompt" aria-labelledby="simplify-title" aria-describedby="simplify-counts">
+    <article>
+      <h2 id="simplify-title">simplify mesh</h2>
+      <p id="simplify-counts"></p>
+      <p id="simplify-subsets" hidden>Changing the mesh clears the drawn subsets. Fitted references and alignments are kept.</p>
+      <form method="dialog">
+        <label for="triangle-target">target triangles</label>
+        <input id="triangle-target" type="number" min="1" step="1" required autofocus>
+        <div class="buttons session-actions">
+          <button type="submit" value="cancel" class="outline" formnovalidate>cancel</button>
+          <button type="submit" value="simplify">simplify</button>
+        </div>
+      </form>
+    </article>
+  </dialog>
   <footer class="app-footer">
     <span>STL files are processed in this browser.</span>
     <div class="appearance">
-      <button class="quiet" type="button" data-ag-theme-toggle>Theme</button>
-      <button class="quiet" type="button" data-ag-palette-toggle>Palette</button>
+      <button class="ag-icon-btn ag-theme-toggle" data-ag-theme-toggle type="button" aria-label="theme">
+        <svg data-icon="light" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <svg data-icon="dark" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+      <button class="ag-icon-btn ag-palette-toggle" data-ag-palette-toggle type="button" aria-label="palette">
+        <svg data-icon="warm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5Q12 7 15 3.5L18.6 4.6L22 9.6L17.3 11.4L17.3 21L6.7 21L6.7 11.4L2 9.6L5.4 4.6Z"/></svg>
+        <svg data-icon="cool" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5Q12 7 15 3.5L18.6 4.6L22.2 18.2L18.9 20.2L17.3 11.2L17.3 21L6.7 21L6.7 11.2L5.1 20.2L1.8 18.2L5.4 4.6Z"/></svg>
+      </button>
     </div>
   </footer>
 </body>
