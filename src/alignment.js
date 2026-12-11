@@ -116,6 +116,13 @@ function angleFromAxis(direction, target) {
   return Math.acos(clamp(Math.abs(dot(direction, target)), 0, 1)) * 180 / Math.PI;
 }
 
+export function centerOnAxes(pose, point, indices) {
+  const landed = worldPoint(pose, point);
+  const next = { q: pose.q.slice(), t: pose.t.slice() };
+  for (const index of new Set(indices)) next.t[index] -= landed[index];
+  return { pose: next, point: landed };
+}
+
 export function align(pose, locks, feature, axisIndex, place) {
   const target = axis(axisIndex);
   const correction = alignmentRotation(rotate(feature.direction, pose.q), target, locks);

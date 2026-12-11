@@ -163,6 +163,20 @@
         <label class="checkbox" for="place"><input id="place" type="checkbox" checked><span id="place-label">place plane at axis origin</span></label>
         <label class="checkbox" for="lock"><input id="lock" type="checkbox" checked> lock this alignment</label>
         <button id="apply" type="button" class="full" disabled>align</button>
+        <section class="surface-center">
+          <h3>surface center of mass</h3>
+          <p class="meta">Shift the triangle-area-weighted center to zero on selected axes.</p>
+          <fieldset class="axis-choice center-axis-choice">
+            <legend>coordinates to zero</legend>
+            <div class="axis-options">
+              <label><input name="center-axis" value="0" type="checkbox" checked disabled><span>X</span></label>
+              <label><input name="center-axis" value="1" type="checkbox" checked disabled><span>Y</span></label>
+              <label><input name="center-axis" value="2" type="checkbox" checked disabled><span>Z</span></label>
+            </div>
+          </fieldset>
+          <p id="center-hint" class="meta" hidden></p>
+          <button id="center-surface" type="button" class="outline full" disabled>shift center to origin</button>
+        </section>
         <p id="residual" class="result" role="status" hidden></p>
         <div id="lock-panel" class="lock-panel" hidden>
           <h3>locked alignments</h3>

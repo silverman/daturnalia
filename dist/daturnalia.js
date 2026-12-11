@@ -700,6 +700,12 @@ void main() {
   function angleFromAxis(direction, target) {
     return Math.acos(clamp(Math.abs(dot(direction, target)), 0, 1)) * 180 / Math.PI;
   }
+  function centerOnAxes(pose, point, indices) {
+    const landed = worldPoint(pose, point);
+    const next = { q: pose.q.slice(), t: pose.t.slice() };
+    for (const index of new Set(indices)) next.t[index] -= landed[index];
+    return { pose: next, point: landed };
+  }
   function align(pose, locks, feature, axisIndex, place) {
     const target = axis(axisIndex);
     const correction = alignmentRotation(rotate(feature.direction, pose.q), target, locks);
@@ -897,6 +903,20 @@ void main() {
     mesh2.positions[index * 3 + 1],
     mesh2.positions[index * 3 + 2]
   ];
+  function surfaceCentroid(mesh2) {
+    const weighted = [0, 0, 0];
+    let totalArea = 0;
+    for (let i = 0; i < mesh2.faces.length; i += 3) {
+      const a = vertex(mesh2, mesh2.faces[i]);
+      const b = vertex(mesh2, mesh2.faces[i + 1]);
+      const c = vertex(mesh2, mesh2.faces[i + 2]);
+      const area = norm(cross(sub(b, a), sub(c, a)));
+      totalArea += area;
+      for (let d = 0; d < 3; d++) weighted[d] += area * (a[d] + b[d] + c[d]) / 3;
+    }
+    if (!(totalArea > 0)) throw new Error("The mesh has no positive surface area.");
+    return weighted.map((value) => value / totalArea);
+  }
   var nextCorner = (i) => i % 3 === 2 ? i - 2 : i + 1;
   function buildTopology(mesh2) {
     const { faces } = mesh2;
@@ -2036,6 +2056,7 @@ void main() {
       edges: mesh.edges,
       center: mesh.center,
       size: mesh.size,
+      surfaceCentroid: surfaceCentroid(mesh),
       originalTriangles: base.faces.length / 3,
       triangleTarget,
       simplifierVersion: resultVersion
@@ -2165,9 +2186,12 @@ void main() {
     "undo-pose",
     "residual",
     "lock-panel",
-    "locks"
+    "locks",
+    "center-surface",
+    "center-hint"
   ].map((id) => [id, get(id)]));
   var axes = [...document.querySelectorAll('input[name="axis"]')];
+  var centerAxes = [...document.querySelectorAll('input[name="center-axis"]')];
   var axisName = ["X", "Y", "Z"];
   var count = new Intl.NumberFormat();
   var digits = new Intl.NumberFormat(void 0, { maximumSignificantDigits: 3 });
@@ -2403,6 +2427,12 @@ void main() {
     ui.apply.disabled = !hasReference;
     ui["undo-pose"].disabled = !ready || !state.history.length;
     for (const input of axes) input.disabled = !hasReference;
+    const lockedCoordinates = new Set(locks.flatMap((entry) => entry.coordinates.map(({ index }) => index)));
+    for (const input of centerAxes) input.disabled = !ready || lockedCoordinates.has(Number(input.value));
+    const unavailable = [...lockedCoordinates].sort().map((index) => axisName[index]);
+    ui["center-hint"].hidden = !ready || !unavailable.length;
+    ui["center-hint"].textContent = unavailable.length ? "Locked positions make " + unavailable.join(", ") + " unavailable." : "";
+    ui["center-surface"].disabled = !ready || !centerAxes.some((input) => input.checked && !input.disabled);
     const points = subset.marks.length + (subset.marks.length === 1 ? " point" : " points");
     ui["subset-count"].textContent = selected.length === 1 ? count.format(selected[0].vertexCount) + " vertices" : selected.length ? count.format(selected.length) + " subsets" : points;
     ui["subset-instruction"].textContent = subsetInstruction(subset);
@@ -2711,20 +2741,24 @@ void main() {
         lock: ui.lock.checked,
         robust: ui.robust.checked,
         outliers: ui["outlier-percent"].value,
-        cylinder: ui.cylinder.checked
+        cylinder: ui.cylinder.checked,
+        centerAxes: centerAxes.map((input) => input.checked)
       }
     };
     return writeSession(sessionFile.name, session).catch(() => {
       if (state.sessionFile === sessionFile) showStage("Could not save the alignment session in this browser.", "error");
     });
   }
-  function restoreSessionOptions({ axis: axis2, lock, robust, outliers, cylinder }) {
+  function restoreSessionOptions({ axis: axis2, lock, robust, outliers, cylinder, centerAxes: savedCenterAxes }) {
     const input = axes.find((entry) => entry.value === axis2);
     if (input) input.checked = true;
     ui.lock.checked = lock;
     ui.robust.checked = robust;
     ui["outlier-percent"].value = outliers;
     ui.cylinder.checked = cylinder;
+    if (savedCenterAxes) centerAxes.forEach((input2, i) => {
+      input2.checked = Boolean(savedCenterAxes[i]);
+    });
   }
   function chooseSessionAction(filename, saved, fingerprint) {
     const compatible = saved.version === 1 && saved.fingerprint === fingerprint;
@@ -3062,6 +3096,22 @@ void main() {
       showResult(error.message, "error");
     }
   }
+  function centerSurfaceAtOrigin() {
+    const indices = centerAxes.filter((input) => input.checked && !input.disabled).map((input) => Number(input.value));
+    if (!indices.length || !state.mesh?.surfaceCentroid) return;
+    const result = centerOnAxes(state.pose, state.mesh.surfaceCentroid, indices);
+    const distance = Math.hypot(...indices.map((index) => result.point[index]));
+    const names = indices.map((index) => axisName[index]).join(", ");
+    if (distance <= state.mesh.size * 1e-12) {
+      showResult("Surface center is already at zero on " + names + ".");
+      return;
+    }
+    saveHistory();
+    state.pose = result.pose;
+    viewport.setPose(state.pose);
+    showResult("Set surface center " + names + " to zero \xB7 shifted " + digits.format(distance) + " STL units.");
+    renderSessionEdit();
+  }
   function reverseAlignment(selected) {
     try {
       const { pose, locks, angle } = flipAlignment(state.pose, state.locks, selected);
@@ -3159,12 +3209,20 @@ void main() {
       saveSession();
     });
   }
+  for (const input of centerAxes) {
+    input.addEventListener("change", () => {
+      showResult("");
+      renderControls();
+      saveSession();
+    });
+  }
   ui.place.addEventListener("change", () => {
     state.place[alignmentType()] = ui.place.checked;
     showResult("");
     saveSession();
   });
   ui.apply.addEventListener("click", applyAlignment);
+  ui["center-surface"].addEventListener("click", centerSurfaceAtOrigin);
   ui["save-intersection"].addEventListener("click", saveIntersection);
   for (const type of Object.keys(meanFits)) {
     ui["mean-" + type].addEventListener("click", () => {

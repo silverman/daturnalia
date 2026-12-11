@@ -1,6 +1,6 @@
 import {
   readSTL, buildMesh, buildTopology, appendPath, surfaceRegion, smallestSurfaceRegion,
-  countRegionVertices, unionFaces, exportSTL, demoTriangles,
+  countRegionVertices, unionFaces, exportSTL, demoTriangles, surfaceCentroid,
 } from "./mesh.js";
 import { buildPicker } from "./pick.js";
 import { fitFrustum, fitLine, fitParallelPlanes, fitPlane } from "./fit.js";
@@ -32,6 +32,7 @@ function setMesh(base, target, version = simplifierVersion) {
   pick = nextPick;
   return {
     positions, faces: mesh.faces, edges: mesh.edges, center: mesh.center, size: mesh.size,
+    surfaceCentroid: surfaceCentroid(mesh),
     originalTriangles: base.faces.length / 3, triangleTarget, simplifierVersion: resultVersion,
   };
 }

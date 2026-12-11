@@ -65,6 +65,21 @@ export const vertex = (mesh, index) => [
   mesh.positions[index * 3], mesh.positions[index * 3 + 1], mesh.positions[index * 3 + 2],
 ];
 
+export function surfaceCentroid(mesh) {
+  const weighted = [0, 0, 0];
+  let totalArea = 0;
+  for (let i = 0; i < mesh.faces.length; i += 3) {
+    const a = vertex(mesh, mesh.faces[i]);
+    const b = vertex(mesh, mesh.faces[i + 1]);
+    const c = vertex(mesh, mesh.faces[i + 2]);
+    const area = norm(cross(sub(b, a), sub(c, a)));
+    totalArea += area;
+    for (let d = 0; d < 3; d++) weighted[d] += area * (a[d] + b[d] + c[d]) / 3;
+  }
+  if (!(totalArea > 0)) throw new Error("The mesh has no positive surface area.");
+  return weighted.map((value) => value / totalArea);
+}
+
 const nextCorner = (i) => i % 3 === 2 ? i - 2 : i + 1;
 
 export function buildTopology(mesh) {

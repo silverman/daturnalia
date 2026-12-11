@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { align, flipAlignment, meanLine, meanPlane, planeIntersection, referenceParameters } from "../src/alignment.js";
+import { align, centerOnAxes, flipAlignment, meanLine, meanPlane, planeIntersection, referenceParameters } from "../src/alignment.js";
 import { fitFrustum, fitLine, fitParallelPlanes, fitPlane } from "../src/fit.js";
 import { add, cross, dot, identity, mul, norm, perpendicularBasis, rotate, rotationAxis, sub, unit, worldPoint } from "../src/math.js";
 import {
   appendPath, buildMesh, buildTopology, demoTriangles, exportSTL, readSTL, smallestSurfaceRegion,
-  surfaceRegion, unionFaces, vertex,
+  surfaceCentroid, surfaceRegion, unionFaces, vertex,
 } from "../src/mesh.js";
 import { buildPicker } from "../src/pick.js";
 import { simplifyMesh } from "../src/simplify.js";
@@ -27,6 +27,26 @@ test("theme colors use canvas pixels rather than browser-specific fill style ser
   };
   assert.deepEqual(canvasColor(context, "#1d2021"), [29 / 255, 32 / 255, 33 / 255]);
   assert.equal(assigned, "#1d2021");
+});
+
+test("surface centroid weights triangle centers by area", () => {
+  const mesh = {
+    positions: Float64Array.from([
+      0, 0, 0, 2, 0, 0, 0, 2, 0,
+      0, 0, 2, 1, 0, 2, 0, 1, 2,
+    ]),
+    faces: Uint32Array.from([0, 1, 2, 3, 4, 5]),
+  };
+  nearVector(surfaceCentroid(mesh), [0.6, 0.6, 0.4]);
+});
+
+test("surface centering translates only the selected world axes", () => {
+  const pose = { q: rotationAxis([0, 0, 1], Math.PI / 2), t: [10, 20, 30] };
+  const result = centerOnAxes(pose, [1, 2, 3], [0, 2]);
+  nearVector(result.point, [8, 21, 33]);
+  nearVector(worldPoint(result.pose, [1, 2, 3]), [0, 21, 0]);
+  nearVector(result.pose.t, [2, 20, -3]);
+  nearVector(rotate([1, 0, 0], result.pose.q), [0, 1, 0]);
 });
 
 test("a mean plane weights parallel source planes equally despite opposite normals", () => {

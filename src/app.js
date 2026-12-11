@@ -1,5 +1,5 @@
 import { Viewport } from "./viewport.js";
-import { align, flipAlignment, meanLine, meanPlane, planeIntersection, referenceParameters } from "./alignment.js";
+import { align, centerOnAxes, flipAlignment, meanLine, meanPlane, planeIntersection, referenceParameters } from "./alignment.js";
 import { identity } from "./math.js";
 import { readSession, stlFingerprint, writeSession } from "./sessions.js";
 import workerSource from "./worker.js?source";
@@ -19,8 +19,10 @@ const ui = Object.fromEntries([
   "mean-plane", "mean-line", "mean-reference-actions", "mean-reference-options", "mean-reference-legend",
   "mean-reference-choices", "create-mean-reference", "cancel-mean-reference",
   "plane-b", "save-intersection", "place", "place-label", "lock", "apply", "undo-pose", "residual", "lock-panel", "locks",
+  "center-surface", "center-hint",
 ].map((id) => [id, get(id)]));
 const axes = [...document.querySelectorAll('input[name="axis"]')];
+const centerAxes = [...document.querySelectorAll('input[name="center-axis"]')];
 const axisName = ["X", "Y", "Z"];
 const count = new Intl.NumberFormat();
 const digits = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 3 });
@@ -260,6 +262,14 @@ function renderControls() {
   ui.apply.disabled = !hasReference;
   ui["undo-pose"].disabled = !ready || !state.history.length;
   for (const input of axes) input.disabled = !hasReference;
+  const lockedCoordinates = new Set(locks.flatMap((entry) => entry.coordinates.map(({ index }) => index)));
+  for (const input of centerAxes) input.disabled = !ready || lockedCoordinates.has(Number(input.value));
+  const unavailable = [...lockedCoordinates].sort().map((index) => axisName[index]);
+  ui["center-hint"].hidden = !ready || !unavailable.length;
+  ui["center-hint"].textContent = unavailable.length
+    ? "Locked positions make " + unavailable.join(", ") + " unavailable."
+    : "";
+  ui["center-surface"].disabled = !ready || !centerAxes.some((input) => input.checked && !input.disabled);
 
   const points = subset.marks.length + (subset.marks.length === 1 ? " point" : " points");
   ui["subset-count"].textContent = selected.length === 1 ? count.format(selected[0].vertexCount) + " vertices"
@@ -590,6 +600,7 @@ function saveSession() {
       robust: ui.robust.checked,
       outliers: ui["outlier-percent"].value,
       cylinder: ui.cylinder.checked,
+      centerAxes: centerAxes.map((input) => input.checked),
     },
   };
   return writeSession(sessionFile.name, session).catch(() => {
@@ -597,13 +608,14 @@ function saveSession() {
   });
 }
 
-function restoreSessionOptions({ axis, lock, robust, outliers, cylinder }) {
+function restoreSessionOptions({ axis, lock, robust, outliers, cylinder, centerAxes: savedCenterAxes }) {
   const input = axes.find((entry) => entry.value === axis);
   if (input) input.checked = true;
   ui.lock.checked = lock;
   ui.robust.checked = robust;
   ui["outlier-percent"].value = outliers;
   ui.cylinder.checked = cylinder;
+  if (savedCenterAxes) centerAxes.forEach((input, i) => { input.checked = Boolean(savedCenterAxes[i]); });
 }
 
 function chooseSessionAction(filename, saved, fingerprint) {
@@ -959,6 +971,23 @@ function applyAlignment() {
   }
 }
 
+function centerSurfaceAtOrigin() {
+  const indices = centerAxes.filter((input) => input.checked && !input.disabled).map((input) => Number(input.value));
+  if (!indices.length || !state.mesh?.surfaceCentroid) return;
+  const result = centerOnAxes(state.pose, state.mesh.surfaceCentroid, indices);
+  const distance = Math.hypot(...indices.map((index) => result.point[index]));
+  const names = indices.map((index) => axisName[index]).join(", ");
+  if (distance <= state.mesh.size * 1e-12) {
+    showResult("Surface center is already at zero on " + names + ".");
+    return;
+  }
+  saveHistory();
+  state.pose = result.pose;
+  viewport.setPose(state.pose);
+  showResult("Set surface center " + names + " to zero · shifted " + digits.format(distance) + " STL units.");
+  renderSessionEdit();
+}
+
 function reverseAlignment(selected) {
   try {
     const { pose, locks, angle } = flipAlignment(state.pose, state.locks, selected);
@@ -1059,12 +1088,20 @@ for (const input of axes) {
     saveSession();
   });
 }
+for (const input of centerAxes) {
+  input.addEventListener("change", () => {
+    showResult("");
+    renderControls();
+    saveSession();
+  });
+}
 ui.place.addEventListener("change", () => {
   state.place[alignmentType()] = ui.place.checked;
   showResult("");
   saveSession();
 });
 ui.apply.addEventListener("click", applyAlignment);
+ui["center-surface"].addEventListener("click", centerSurfaceAtOrigin);
 ui["save-intersection"].addEventListener("click", saveIntersection);
 for (const type of Object.keys(meanFits)) {
   ui["mean-" + type].addEventListener("click", () => {
